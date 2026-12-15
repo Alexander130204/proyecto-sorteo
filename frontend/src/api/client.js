@@ -64,7 +64,10 @@ export const api = {
     apiRequest(`/raffles/${id}/participants`, { method: 'DELETE', body: { name } }),
   drawRaffle: (id) => apiRequest(`/raffles/${id}/draw`, { method: 'POST' }),
   drawRandom: (id, payload) => apiRequest(`/raffles/${id}/draw-random`, { method: 'POST', body: payload }),
-  drawMany: (raffleIds) => apiRequest('/raffles/draw-many', { method: 'POST', body: { raffleIds } }),
+  drawMany: (raffleIds, location, winnerCount) =>
+    apiRequest('/raffles/draw-many', { method: 'POST', body: { raffleIds, location, winnerCount } }),
+  rerollRaffle: (id, location) =>
+    apiRequest(`/raffles/${id}/reroll`, { method: 'POST', body: { location } }),
   pickWinners: (id, payload) =>
     apiRequest(`/raffles/${id}/pick-winners`, { method: 'POST', body: payload }),
 

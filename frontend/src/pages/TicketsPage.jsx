@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../utils';
+import { LOCATIONS } from '../constants';
 
-const emptyForm = { ticketNumber: '', customerName: '', cedula: '', phone: '', notes: '' };
+const emptyForm = { ticketNumber: '', customerName: '', cedula: '', phone: '', location: '', notes: '' };
 
 export default function TicketsPage() {
-  const { isManager } = useAuth();
+  const { isManager, user } = useAuth();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState({ ...emptyForm, location: user?.location || '' });
   const [saving, setSaving] = useState(false);
+  const locations = Array.from(new Set([...LOCATIONS, user?.location].filter(Boolean)));
 
   const load = async () => {
     setLoading(true);
@@ -40,9 +42,10 @@ export default function TicketsPage() {
         customerName: form.customerName.trim(),
         cedula: form.cedula.trim(),
         phone: form.phone.trim(),
+        location: form.location.trim(),
         notes: form.notes.trim() || undefined,
       });
-      setForm(emptyForm);
+      setForm({ ...emptyForm, location: user?.location || '' });
       setNotice('Ticket/factura registrado.');
       await load();
     } catch (err) {
@@ -103,11 +106,10 @@ export default function TicketsPage() {
                 <span>Nombre del cliente</span>
                 <input
                   value={form.customerName}
-                  onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value.replace(/[^A-Za-zÁÉÍÓÚÜáéíóúüÑñ\s]/g, '').slice(0, 150) }))}
+                  onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value.replace(/[^\p{L} ]/gu, '').slice(0, 150) }))}
                   required
                   minLength={2}
                   maxLength={150}
-                  pattern="[A-Za-zÁÉÍÓÚÜáéíóúüÑñ ]+"
                   title="Solo se permiten letras y espacios"
                   placeholder="Nombre del cliente"
                 />
@@ -142,6 +144,20 @@ export default function TicketsPage() {
                 <small className="muted">Teléfono venezolano: 10 a 11 dígitos numéricos.</small>
               </label>
               <label className="field">
+                <span>Sucursal / ubicación</span>
+                <select
+                  value={form.location}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                  required
+                >
+                  <option value="">Selecciona una ubicación...</option>
+                  {locations.map((location) => (
+                    <option key={location} value={location}>{location}</option>
+                  ))}
+                </select>
+                <small className="muted">Se propone la ubicación asignada a tu cuenta; puedes cambiarla para este ticket.</small>
+              </label>
+              <label className="field">
                 <span>Notas (opcional)</span>
                 <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Observación" />
               </label>
@@ -174,6 +190,7 @@ export default function TicketsPage() {
                     <th>Cliente</th>
                     <th>Cédula</th>
                     <th>Teléfono</th>
+                    <th>Ubicación</th>
                     <th>Registrado por</th>
                     <th>Fecha</th>
                     {isManager && <th></th>}
@@ -186,6 +203,7 @@ export default function TicketsPage() {
                       <td>{t.customerName}</td>
                       <td className="muted">{t.cedula || '-'}</td>
                       <td className="muted">{t.phone || '-'}</td>
+                      <td className="muted">{t.location || '-'}</td>
                       <td className="muted">{t.createdBy?.name || '-'}</td>
                       <td className="muted">{formatDate(t.createdAt)}</td>
                       {isManager && (

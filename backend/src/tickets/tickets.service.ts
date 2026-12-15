@@ -26,7 +26,7 @@ export class TicketsService {
 
   async create(dto: CreateTicketDto, creator: User): Promise<Ticket> {
     const ticketNumber = dto.ticketNumber.trim();
-    const location = creator.location?.trim() || null;
+    const location = dto.location?.trim() || creator.location?.trim() || null;
 
     // El número de ticket no se puede repetir, a menos que sea de distinta ubicación
     const existing = await this.findByTicketNumber(ticketNumber);
@@ -66,7 +66,9 @@ export class TicketsService {
     if (typeof dto.notes === 'string') dto.notes = dto.notes.trim();
 
     const nextTicketNumber = dto.ticketNumber ?? ticket.ticketNumber;
-    const nextLocation = ticket.location ?? null;
+    const nextLocation = typeof dto.location === 'string'
+      ? dto.location.trim() || null
+      : ticket.location ?? null;
     const existing = await this.findByTicketNumber(nextTicketNumber);
     if (existing && existing.id !== id && this.normalize(existing.location) === this.normalize(nextLocation)) {
       throw new ConflictException('Ya existe un ticket/factura con ese número en esta ubicación');
@@ -74,6 +76,7 @@ export class TicketsService {
 
     Object.assign(ticket, {
       ...dto,
+      location: typeof dto.location === 'string' ? nextLocation : ticket.location,
       notes: dto.notes === '' ? null : dto.notes ?? ticket.notes,
     });
     return this.ticketsRepo.save(ticket);

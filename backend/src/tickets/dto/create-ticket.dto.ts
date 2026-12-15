@@ -29,5 +29,10 @@ export class CreateTicketDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
+  location?: string;
+
+  @IsOptional()
+  @IsString()
   notes?: string;
 }

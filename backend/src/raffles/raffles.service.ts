@@ -37,7 +37,7 @@ export class RafflesService implements OnModuleInit {
       title: dto.title,
       description: dto.description,
       participants: dto.participants ?? [],
-      status: RaffleStatus.DRAFT,
+      status: RaffleStatus.OPEN,
       createdBy: { id: creator.id } as User,
     });
     return this.rafflesRepo.save(raffle);
@@ -73,6 +73,9 @@ export class RafflesService implements OnModuleInit {
         throw new BadRequestException(
           'No se puede marcar como DRAWN manualmente; usa el endpoint /raffles/:id/draw o /pick-winners',
         );
+      }
+      if (dto.status === RaffleStatus.DRAFT) {
+        throw new BadRequestException('No se puede dejar un sorteo como borrador');
       }
       this.assertValidTransition(raffle.status, dto.status);
     }
@@ -130,10 +133,13 @@ export class RafflesService implements OnModuleInit {
     return this.rafflesRepo.save(source);
   }
 
-  // Sortea varios sorteos a la vez: 1 ganador aleatorio por sorteo, sin repetir personas
-  async drawMany(ids: string[]): Promise<Raffle[]> {
+  // Sortea varios sorteos a la vez, sin repetir personas entre sorteos ni ganadores del mismo sorteo
+  async drawMany(ids: string[], location?: string, winnerCount = 1): Promise<Raffle[]> {
     const uniqueIds = Array.from(new Set((ids || []).filter(Boolean)));
     if (uniqueIds.length === 0) throw new BadRequestException('Selecciona al menos un sorteo');
+    if (!Number.isSafeInteger(winnerCount) || winnerCount < 1) {
+      throw new BadRequestException('La cantidad de ganadores por sorteo debe ser un entero mayor que cero');
+    }
 
     const raffles: Raffle[] = [];
     for (const id of uniqueIds) {
@@ -155,18 +161,21 @@ export class RafflesService implements OnModuleInit {
       }
     }
 
+    const selectedLocation = location?.trim();
     const eligibleMap = new Map<string, Ticket>();
     for (const t of tickets) {
       const cedula = (t.cedula || '').trim();
       if (!cedula || alreadyWon.has(cedula)) continue;
+      if (selectedLocation && t.location?.trim() !== selectedLocation) continue;
       if (!eligibleMap.has(cedula)) eligibleMap.set(cedula, t);
     }
     const eligible = Array.from(eligibleMap.values());
 
-    if (eligible.length < raffles.length) {
+    const requiredTickets = raffles.length * winnerCount;
+    if (!Number.isSafeInteger(requiredTickets) || eligible.length < requiredTickets) {
       throw new BadRequestException(
-        `Solo hay ${eligible.length} ticket(s) disponible(s) y seleccionaste ${raffles.length} sorteo(s). ` +
-        `No se pueden realizar más sorteos que tickets disponibles.`,
+        `Solo hay ${eligible.length} ticket(s) disponible(s) y se necesitan ${requiredTickets} para ` +
+        `${raffles.length} sorteo(s) con ${winnerCount} ganador(es) cada uno.`,
       );
     }
 
@@ -180,13 +189,59 @@ export class RafflesService implements OnModuleInit {
     const saved: Raffle[] = [];
     for (let i = 0; i < raffles.length; i++) {
       const r = raffles[i];
-      const t = pool[i];
-      r.winnerName = `${t.ticketNumber} - ${t.customerName} (${t.cedula})`;
+      const winners = pool.slice(i * winnerCount, (i + 1) * winnerCount);
+      r.winnerName = winners.map((ticket) => this.ticketWinnerLabel(ticket)).join(', ');
       r.status = RaffleStatus.DRAWN;
       r.drawnAt = new Date();
       saved.push(await this.rafflesRepo.save(r));
     }
     return saved;
+  }
+
+  async reroll(id: string, location?: string): Promise<Raffle> {
+    const raffle = await this.findOneRaw(id);
+    if (raffle.status !== RaffleStatus.DRAWN) {
+      throw new BadRequestException('Solo se puede volver a sortear un sorteo ya realizado');
+    }
+    const winnerCount = Math.max(1, this.splitWinnerNames(raffle.winnerName).length);
+
+    const tickets = await this.ticketsRepo.find();
+    const drawnRaffles = await this.rafflesRepo.find({ where: { status: RaffleStatus.DRAWN } });
+    const alreadyWon = new Set<string>();
+    for (const drawnRaffle of drawnRaffles) {
+      if (drawnRaffle.id === raffle.id) continue;
+      for (const winner of this.splitWinnerNames(drawnRaffle.winnerName)) {
+        const cedula = this.extractCedula(winner);
+        if (cedula) alreadyWon.add(cedula);
+      }
+    }
+
+    const selectedLocation = location?.trim();
+    const eligibleMap = new Map<string, Ticket>();
+    for (const ticket of tickets) {
+      const cedula = (ticket.cedula || '').trim();
+      if (!cedula || alreadyWon.has(cedula)) continue;
+      if (selectedLocation && ticket.location?.trim() !== selectedLocation) continue;
+      if (!eligibleMap.has(cedula)) eligibleMap.set(cedula, ticket);
+    }
+    const eligible = Array.from(eligibleMap.values());
+    if (eligible.length < winnerCount) {
+      throw new BadRequestException(
+        `Solo hay ${eligible.length} ticket(s) disponible(s) para volver a sortear y se necesitan ${winnerCount}.`,
+      );
+    }
+
+    const pool = [...eligible];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    raffle.winnerName = pool
+      .slice(0, winnerCount)
+      .map((ticket) => this.ticketWinnerLabel(ticket))
+      .join(', ');
+    raffle.drawnAt = new Date();
+    return this.rafflesRepo.save(raffle);
   }
 
   // Sorteo aleatorio: toma N tickets desde BD (elegibles) y guarda ganadores automáticamente
@@ -240,7 +295,7 @@ export class RafflesService implements OnModuleInit {
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     const winners = pool.slice(0, count);
-    const winnerLabels = winners.map((t) => t.ticketNumber + ' - ' + t.customerName + ' (' + t.cedula + ')');
+    const winnerLabels = winners.map((t) => this.ticketWinnerLabel(t));
 
     // Guardar participantes como todos los tickets elegibles (para trazabilidad) y marcar ganadores
     raffle.participants = Array.from(new Set([...(raffle.participants || []), ...eligible.map((t) => t.ticketNumber + ' - ' + t.customerName + ' (' + t.cedula + ')')]));
@@ -408,7 +463,7 @@ export class RafflesService implements OnModuleInit {
   private assertValidTransition(current: RaffleStatus, next: RaffleStatus) {
     const allowed: Record<RaffleStatus, RaffleStatus[]> = {
       [RaffleStatus.DRAFT]: [RaffleStatus.OPEN],
-      [RaffleStatus.OPEN]: [RaffleStatus.CLOSED, RaffleStatus.DRAFT],
+      [RaffleStatus.OPEN]: [RaffleStatus.CLOSED],
       [RaffleStatus.CLOSED]: [RaffleStatus.OPEN, RaffleStatus.DRAWN],
       [RaffleStatus.DRAWN]: [],
     };
@@ -427,6 +482,11 @@ export class RafflesService implements OnModuleInit {
     // fallback: cualquier secuencia de 7-8 dígitos
     const digits = value.match(/\b(\d{7,8})\b/);
     return digits ? digits[1] : null;
+  }
+
+  private ticketWinnerLabel(ticket: Ticket): string {
+    const location = ticket.location?.trim() || 'Ubicación no registrada';
+    return `${ticket.ticketNumber} - ${ticket.customerName} (${ticket.cedula}) · ${location}`;
   }
 
   private splitWinnerNames(winnerName?: string | null): string[] {

@@ -7,7 +7,8 @@ import { formatDate, STATUS_LABELS } from '../utils';
 export default function RaffleDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { isManager } = useAuth();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const [raffle, setRaffle] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -39,18 +40,17 @@ export default function RaffleDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const canManageParticipants = raffle?.status === 'open';
-  const canDraw = isManager && raffle && raffle.status !== 'drawn' && (raffle.participants?.length || 0) > 0;
+  const canManageParticipants = isAdmin && raffle?.status === 'open';
 
   const statusActions = useMemo(() => {
-    if (!raffle) return [];
+    if (!raffle || !isAdmin) return [];
     const s = raffle.status;
     const actions = [];
     if (s === 'draft') actions.push({ label: 'Abrir sorteo', status: 'open' });
-    if (s === 'open') actions.push({ label: 'Cerrar sorteo', status: 'closed' }, { label: 'Volver a borrador', status: 'draft' });
+    if (s === 'open') actions.push({ label: 'Cerrar sorteo', status: 'closed' });
     if (s === 'closed') actions.push({ label: 'Reabrir sorteo', status: 'open' });
     return actions;
-  }, [raffle]);
+  }, [raffle, isAdmin]);
 
   const run = async (fn, successMsg) => {
     setBusy(true);
@@ -89,12 +89,6 @@ export default function RaffleDetailPage() {
 
   const onRemoveParticipant = async (name) => {
     await run(() => api.removeParticipant(id, name), 'Participante eliminado.');
-  };
-
-  const onDraw = async () => {
-    const ok = window.confirm('¿Realizar el sorteo ahora? Esta acción elegirá un ganador al azar.');
-    if (!ok) return;
-    await run(() => api.drawRaffle(id), 'Sorteo realizado.');
   };
 
   const onDelete = async () => {
@@ -136,7 +130,7 @@ export default function RaffleDetailPage() {
         </div>
         <div className="header-actions">
           <button className="btn btn-ghost" onClick={load} disabled={busy}>Actualizar</button>
-          {isManager && (
+          {isAdmin && (
             <button className="btn btn-danger" onClick={onDelete} disabled={busy}>Eliminar</button>
           )}
         </div>
@@ -159,48 +153,51 @@ export default function RaffleDetailPage() {
             <h2>Detalles</h2>
             <p className="muted">Edita la información básica del sorteo.</p>
           </div>
-          <form className="form" onSubmit={onSave}>
-            <label className="field">
-              <span>Título</span>
-              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} minLength={3} required disabled={raffle.status === 'drawn'} />
-            </label>
-            <label className="field">
-              <span>Descripción</span>
-              <textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} rows={4} disabled={raffle.status === 'drawn'} />
-            </label>
-            <button className="btn btn-primary" type="submit" disabled={busy || raffle.status === 'drawn'}>
-              Guardar cambios
-            </button>
-          </form>
+          {isAdmin ? (
+            <>
+              <form className="form" onSubmit={onSave}>
+                <label className="field">
+                  <span>Título</span>
+                  <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} minLength={3} required disabled={raffle.status === 'drawn'} />
+                </label>
+                <label className="field">
+                  <span>Descripción</span>
+                  <textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} rows={4} disabled={raffle.status === 'drawn'} />
+                </label>
+                <button className="btn btn-primary" type="submit" disabled={busy || raffle.status === 'drawn'}>
+                  Guardar cambios
+                </button>
+              </form>
 
-          <div className="divider" />
-          <div className="card-header">
-            <h3>Estado</h3>
-            <p className="muted">Controla el ciclo de vida del sorteo.</p>
-          </div>
-          <div className="actions-row">
-            {statusActions.length === 0 && <span className="muted">No hay cambios de estado disponibles.</span>}
-            {statusActions.map((a) => (
-              <button key={a.status} className="btn" disabled={busy} onClick={() => onChangeStatus(a.status)}>
-                {a.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="divider" />
-          <div className="card-header">
-            <h3>Realizar sorteo</h3>
-            <p className="muted">
-              {isManager
-                ? 'Solo el gerente puede ejecutar el sorteo. Se elige un ganador al azar.'
-                : 'Solo el gerente puede ejecutar el sorteo.'}
-            </p>
-          </div>
-          <button className="btn btn-primary" onClick={onDraw} disabled={!canDraw || busy}>
-            {raffle.status === 'drawn' ? 'Sorteo ya realizado' : 'Realizar sorteo'}
-          </button>
-          {isManager && raffle.status !== 'drawn' && (raffle.participants?.length || 0) === 0 && (
-            <p className="muted small-note">Agrega participantes y abre el sorteo para poder realizarlo.</p>
+              <div className="divider" />
+              <div className="card-header">
+                <h3>Estado</h3>
+                <p className="muted">Controla el ciclo de vida del sorteo.</p>
+              </div>
+              <div className="actions-row">
+                {statusActions.length === 0 && <span className="muted">No hay cambios de estado disponibles.</span>}
+                {statusActions.map((a) => (
+                  <button key={a.status} className="btn" disabled={busy} onClick={() => onChangeStatus(a.status)}>
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="form">
+              <div className="field">
+                <span>Título</span>
+                <p>{raffle.title}</p>
+              </div>
+              <div className="field">
+                <span>Descripción</span>
+                <p>{raffle.description || 'Sin descripción.'}</p>
+              </div>
+              <div className="field">
+                <span>Estado</span>
+                <p>{STATUS_LABELS[raffle.status] || raffle.status}</p>
+              </div>
+            </div>
           )}
         </section>
 
@@ -212,7 +209,7 @@ export default function RaffleDetailPage() {
             </div>
           </div>
 
-          <form className="form inline-form" onSubmit={onAddParticipant}>
+          {isAdmin && <form className="form inline-form" onSubmit={onAddParticipant}>
             <label className="field" style={{ flex: 1 }}>
               <span>Nombre / identificador</span>
               <input
@@ -225,8 +222,8 @@ export default function RaffleDetailPage() {
             <button className="btn btn-primary" type="submit" disabled={!canManageParticipants || busy || !participantName.trim()}>
               Agregar
             </button>
-          </form>
-          {!canManageParticipants && raffle.status !== 'drawn' && (
+          </form>}
+          {isAdmin && !canManageParticipants && raffle.status !== 'drawn' && (
             <p className="muted small-note">Abre el sorteo para agregar o quitar participantes.</p>
           )}
 
@@ -241,14 +238,14 @@ export default function RaffleDetailPage() {
                     <span>{p}</span>
                     {raffle.winnerName === p && <span className="winner-tag">Ganador</span>}
                   </div>
-                  <button
+                  {isAdmin && <button
                     className="btn btn-small btn-ghost"
                     onClick={() => onRemoveParticipant(p)}
                     disabled={!canManageParticipants || busy}
                     title={canManageParticipants ? 'Quitar' : 'Solo disponible cuando el sorteo está abierto'}
                   >
                     Quitar
-                  </button>
+                  </button>}
                 </div>
               ))
             )}

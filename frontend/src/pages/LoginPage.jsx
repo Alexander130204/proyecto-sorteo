@@ -19,7 +19,7 @@ export default function LoginPage() {
       await login(email.trim(), password);
       navigate('/');
     } catch (err) {
-      setError(err.message || 'No se pudo iniciar sesión');
+      setError(err.message || 'No se pudo iniciar sesiÃ³n');
     } finally {
       setLoading(false);
     }
@@ -29,9 +29,9 @@ export default function LoginPage() {
     <div className="login-page">
       <div className="login-card card">
         <div className="login-brand">
-          <div className="brand-mark large">S</div>
+          <img className="brand-image brand-image-large" src="/logo.jpg" alt="Maraplus" />
           <h1>Panel de Sorteos</h1>
-          <p className="muted">Inicia sesión para gestionar sorteos y usuarios.</p>
+          <p className="muted">Inicia sesiÃ³n para gestionar sorteos y usuarios.</p>
         </div>
 
         <form onSubmit={onSubmit} className="form">
@@ -48,13 +48,13 @@ export default function LoginPage() {
           </label>
 
           <label className="field">
-            <span>Contraseña</span>
+            <span>ContraseÃ±a</span>
             <div className="password-input-wrap">
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tu contraseña"
+                placeholder="Tu contraseÃ±a"
                 autoComplete="current-password"
                 required
               />
@@ -62,7 +62,7 @@ export default function LoginPage() {
                 type="button"
                 className="btn btn-ghost btn-small password-toggle"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-label={showPassword ? 'Ocultar contraseÃ±a' : 'Mostrar contraseÃ±a'}
               >
                 {showPassword ? 'Ocultar' : 'Ver'}
               </button>

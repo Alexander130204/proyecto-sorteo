@@ -15,7 +15,7 @@ export default function Layout() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">S</div>
+          <img className="brand-image" src="/logo.jpg" alt="Maraplus" />
           <div>
             <div className="brand-title">Sorteos</div>
             <div className="brand-sub">Panel de control</div>
@@ -45,13 +45,13 @@ export default function Layout() {
           <div className="user-box">
             <div className="user-name">{user?.name}</div>
             <div className="user-meta">{user?.email}</div>
-            {user?.location && <div className="user-meta">?? {user.location}</div>}
+            {user?.location && <div className="user-meta">Ubicación: {user.location}</div>}
             <span className={`role-badge role-${user?.role}`}>
               {user?.role === 'manager' ? 'Gerente' : 'Administrador'}
             </span>
           </div>
           <button className="btn btn-ghost btn-block" onClick={handleLogout}>
-            Cerrar sesi�n
+            Cerrar sesión
           </button>
         </div>
       </aside>
