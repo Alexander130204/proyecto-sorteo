@@ -1,4 +1,4 @@
-﻿export const LOCATIONS = [
+export const LOCATIONS = [
   'Candelaria Express',
   'Castellana',
   'Candelaria',
