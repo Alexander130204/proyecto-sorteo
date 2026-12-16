@@ -1,4 +1,4 @@
-﻿import {
+import {
   Column,
   CreateDateColumn,
   Entity,
@@ -17,13 +17,13 @@ export class Client {
   name: string;
 
   @Column({ type: 'varchar', length: 8, nullable: true })
-  cedula?: string | null;
+  cedula: string | null;
 
   @Column({ type: 'varchar', length: 11, nullable: true })
-  phone?: string | null;
+  phone: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
-  notes?: string | null;
+  notes: string | null;
 
   @ManyToOne(() => User, { eager: true })
   @JoinColumn({ name: 'created_by_id' })

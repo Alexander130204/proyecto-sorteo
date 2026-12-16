@@ -8,12 +8,16 @@ const cedulaFromWinner = (value) => {
 };
 
 const locationFromWinner = (winner, tickets) => {
-  const savedLocation = String(winner || '').match(/ · (.+)$/)?.[1]?.trim();
+  const savedLocation = String(winner || '').match(/\s\u00B7\s*(.+)$/)?.[1]?.trim();
   if (savedLocation) return savedLocation;
-
   const cedula = cedulaFromWinner(winner);
   return tickets.find((ticket) => (ticket.cedula || '').trim() === cedula)?.location?.trim() || '';
 };
+
+const hasTicketWinnerLabels = (winners) =>
+  winners.length > 0 && winners.every((winner) =>
+    /^\s*\d{1,50}\s*-\s*.+?\s+\(\d{7,8}\)(?:\s*·\s*.+)?\s*$/.test(winner)
+  );
 
 const getDrawnCedulas = (raffles) => {
   const set = new Set();
@@ -48,7 +52,6 @@ export default function AdminDrawPage() {
   const [winnerCount, setWinnerCount] = useState('1');
   const [lastResults, setLastResults] = useState([]);
 
-  // crear sorteos
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
@@ -60,9 +63,9 @@ export default function AdminDrawPage() {
       setRaffles(rafflesData);
       setTickets(ticketsData);
       setSelectedRaffleIds((prev) => {
-        const valid = prev.filter((id) => rafflesData.some((r) => r.id === id && r.status !== 'drawn' && r.status !== 'draft'));
+        const valid = prev.filter((id) => rafflesData.some((r) => r.id === id && r.status !== 'drawn'));
         if (valid.length > 0) return valid;
-        return rafflesData.filter((r) => r.status !== 'drawn' && r.status !== 'draft').slice(0, 1).map((r) => r.id);
+        return rafflesData.filter((r) => r.status !== 'drawn').slice(0, 1).map((r) => r.id);
       });
     } catch (err) {
       setError(err.message || 'No se pudieron cargar los datos');
@@ -74,7 +77,7 @@ export default function AdminDrawPage() {
   useEffect(() => { load(); }, []);
 
   const availableRaffles = useMemo(
-    () => raffles.filter((r) => r.status !== 'drawn' && r.status !== 'draft'),
+    () => raffles.filter((r) => r.status !== 'drawn'),
     [raffles],
   );
   const selectedRaffles = useMemo(
@@ -99,6 +102,7 @@ export default function AdminDrawPage() {
     }
     return Array.from(map.values());
   }, [tickets, drawnCedulas, selectedLocation]);
+
   const parsedWinnerCount = Number(winnerCount);
   const winnerCountIsValid = Number.isSafeInteger(parsedWinnerCount) && parsedWinnerCount > 0;
   const requiredTicketCount = selectedRaffles.length * parsedWinnerCount;
@@ -170,6 +174,7 @@ export default function AdminDrawPage() {
           .map((s) => s.trim())
           .filter(Boolean),
         prize: getPrizeFromDescription(result.description),
+        winnerFinalizedAt: result.winnerFinalizedAt,
       }));
       setLastResults(results);
       setNotice(`Se realizaron ${results.length} sorteo(s), con ${parsedWinnerCount} ganador(es) cada uno.`);
@@ -211,12 +216,40 @@ export default function AdminDrawPage() {
     }
   };
 
+  const onFinalizeWinners = async (result) => {
+    const ok = window.confirm(
+      `¿Confirmar los ganadores de "${result.raffleTitle}"? Se eliminarán los tickets ganadores de todo el sorteo, incluso si el filtro de ubicación oculta alguno, y ya no podrás volver a sortearlo.`
+    );
+    if (!ok) return;
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const { raffle: finalizedRaffle, deletedTickets } = await api.finalizeRaffleWinners(result.raffleId);
+      setLastResults((previous) => previous.map((item) => (
+        item.raffleId === finalizedRaffle.id
+          ? { ...item, winnerFinalizedAt: finalizedRaffle.winnerFinalizedAt }
+          : item
+      )));
+      setNotice(
+        `Ganadores de "${finalizedRaffle.title}" confirmados. Se eliminaron ${deletedTickets} ticket(s).`
+      );
+      await load();
+    } catch (err) {
+      setError(err.message || 'No se pudieron confirmar los ganadores');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const resultsForLocation = lastResults
     .map((result) => ({
       ...result,
       winners: result.winners.filter((winner) => !selectedLocation || locationFromWinner(winner, tickets) === selectedLocation),
     }))
     .filter((result) => result.winners.length > 0);
+
   const drawnRaffles = raffles
     .filter((raffle) => raffle.status === 'drawn')
     .map((raffle) => ({
@@ -245,7 +278,7 @@ export default function AdminDrawPage() {
       <div className="grid-2">
         <section className="card">
           <div className="card-header">
-            <h2>1. Crear sorteos</h2>
+            <h2>1. Crear sorteo</h2>
             <p className="muted">Cada sorteo se crea abierto y listo para realizarse.</p>
           </div>
           <form className="form" onSubmit={onCreateRaffle}>
@@ -350,9 +383,21 @@ export default function AdminDrawPage() {
                         <span><strong>{w}</strong> <span className="winner-tag">Ganador</span></span>
                       </div>
                     ))}
-                    <button className="btn btn-small" onClick={() => onReroll(result)} disabled={saving || loading}>
-                      Volver a sortear
-                    </button>
+                    <div className="actions-row">
+                      {!result.winnerFinalizedAt && (
+                        <>
+                          <button className="btn btn-small" onClick={() => onReroll(result)} disabled={saving || loading}>
+                            Volver a sortear
+                          </button>
+                          {hasTicketWinnerLabels(result.winners) && (
+                            <button className="btn btn-small btn-danger" onClick={() => onFinalizeWinners(result)} disabled={saving || loading}>
+                              Confirmar ganadores y eliminar tickets
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {result.winnerFinalizedAt && <span className="muted">Ganadores confirmados · Tickets eliminados</span>}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -379,6 +424,7 @@ export default function AdminDrawPage() {
                   <th>Ganador(es)</th>
                   <th>Premio</th>
                   <th>Fecha</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -390,6 +436,33 @@ export default function AdminDrawPage() {
                       <td><strong>{r.winners.join(', ')}</strong></td>
                       <td>{prizeText}</td>
                       <td className="muted">{formatDate(r.drawnAt)}</td>
+                      <td className="td-actions">
+                        {r.winnerFinalizedAt ? (
+                          <span className="muted">Confirmado · tickets eliminados</span>
+                        ) : (
+                          <div className="actions-row">
+                            <button
+                              className="btn btn-small"
+                              onClick={() => onReroll({ raffleId: r.id, raffleTitle: r.title })}
+                              disabled={saving || loading}
+                            >
+                              Volver a sortear
+                            </button>
+                            {hasTicketWinnerLabels(r.winners) && (
+                              <button
+                                className="btn btn-small btn-danger"
+                                onClick={() => onFinalizeWinners({
+                                  raffleId: r.id,
+                                  raffleTitle: r.title,
+                                })}
+                                disabled={saving || loading}
+                              >
+                                Confirmar y eliminar tickets
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

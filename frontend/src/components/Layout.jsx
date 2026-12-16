@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user.role === 'admin';
 
   const handleLogout = () => {
     logout();
@@ -43,10 +43,10 @@ export default function Layout() {
 
         <div className="sidebar-footer">
           <div className="user-box">
-            <div className="user-name">{user?.name}</div>
-            <div className="user-meta">{user?.email}</div>
-            {user?.location && <div className="user-meta">Ubicación: {user.location}</div>}
-            <span className={`role-badge role-${user?.role}`}>
+            <div className="user-name">{user.name}</div>
+            <div className="user-meta">{user.email}</div>
+            {user.location && <div className="user-meta">Ubicación: {user.location}</div>}
+            <span className={`role-badge role-${user.role}`}>
               {user?.role === 'manager' ? 'Gerente' : 'Administrador'}
             </span>
           </div>

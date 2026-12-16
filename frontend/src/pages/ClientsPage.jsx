@@ -52,7 +52,7 @@ export default function ClientsPage() {
   };
 
   const onDelete = async (c) => {
-    const ok = window.confirm(`¿Eliminar al cliente "${c.name}"?`);
+    const ok = window.confirm(`¿Eliminar al cliente "${c.name}"`);
     if (!ok) return;
     setError('');
     try {
@@ -127,7 +127,7 @@ export default function ClientsPage() {
           </section>
         )}
 
-        <section className="card" style={!isManager ? { gridColumn: '1 / -1' } : undefined}>
+        <section className="card" style={!isManager  { gridColumn: '1 / -1' } : undefined}>
           <div className="card-header row-between">
             <div>
               <h2>Clientes registrados</h2>

@@ -1,4 +1,4 @@
-﻿import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class DrawRandomDto {
@@ -9,5 +9,5 @@ export class DrawRandomDto {
 
   @IsOptional()
   @IsString()
-  prize?: string;
+  prize: string;
 }

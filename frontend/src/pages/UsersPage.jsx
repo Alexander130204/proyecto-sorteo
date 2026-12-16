@@ -65,7 +65,7 @@ export default function UsersPage() {
   };
 
   const onDelete = async (u) => {
-    const ok = window.confirm(`¿Eliminar al usuario "${u.name}"?`);
+    const ok = window.confirm(`¿Eliminar al usuario "${u.name}"`);
     if (!ok) return;
     setError('');
     setNotice('');

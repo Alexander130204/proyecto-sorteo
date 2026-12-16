@@ -46,7 +46,7 @@ export default function RaffleDetailPage() {
     if (!raffle || !isAdmin) return [];
     const s = raffle.status;
     const actions = [];
-    if (s === 'draft') actions.push({ label: 'Abrir sorteo', status: 'open' });
+    
     if (s === 'open') actions.push({ label: 'Cerrar sorteo', status: 'closed' });
     if (s === 'closed') actions.push({ label: 'Reabrir sorteo', status: 'open' });
     return actions;
@@ -92,7 +92,7 @@ export default function RaffleDetailPage() {
   };
 
   const onDelete = async () => {
-    const ok = window.confirm('¿Eliminar este sorteo? Esta acción no se puede deshacer.');
+    const ok = window.confirm('¿Eliminar este sorteo Esta acción no se puede deshacer.');
     if (!ok) return;
     setBusy(true);
     setError('');
@@ -205,7 +205,7 @@ export default function RaffleDetailPage() {
           <div className="card-header row-between">
             <div>
               <h2>Participantes</h2>
-              <p className="muted">{raffle.participants?.length || 0} participante(s)</p>
+              <p className="muted">{(raffle.participants?.length || 0)} participante(s)</p>
             </div>
           </div>
 

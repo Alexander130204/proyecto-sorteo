@@ -1,4 +1,4 @@
-﻿import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Client } from './entities/client.entity';
@@ -52,7 +52,7 @@ export class ClientsService {
 
     Object.assign(client, {
       ...dto,
-      notes: dto.notes === '' ? null : dto.notes ?? client.notes,
+      notes: dto.notes === '' ? null : (dto.notes ?? client.notes),
     });
     return this.clientsRepo.save(client);
   }

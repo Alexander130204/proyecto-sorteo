@@ -68,6 +68,8 @@ export const api = {
     apiRequest('/raffles/draw-many', { method: 'POST', body: { raffleIds, location, winnerCount } }),
   rerollRaffle: (id, location) =>
     apiRequest(`/raffles/${id}/reroll`, { method: 'POST', body: { location } }),
+  finalizeRaffleWinners: (id) =>
+    apiRequest(`/raffles/${id}/finalize-winners`, { method: 'POST' }),
   pickWinners: (id, payload) =>
     apiRequest(`/raffles/${id}/pick-winners`, { method: 'POST', body: payload }),
 

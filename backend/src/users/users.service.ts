@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -109,11 +109,11 @@ export class UsersService implements OnModuleInit {
     }
 
     if (typeof dto.location === 'string') {
-      (dto as any).location = dto.location.trim() || null;
+      (dto as any).location = dto.location?.trim() || null;
     }
 
     const nextRole = (dto.role ?? user.role) as UserRole;
-    const nextLocation = typeof dto.location === 'string' ? (dto.location.trim() || null) : user.location;
+    const nextLocation = typeof dto.location === 'string' ? (dto.location?.trim() || null) : (user.location ?? null);
     if (nextRole === UserRole.MANAGER && !nextLocation) {
       throw new BadRequestException('La ubicación es obligatoria para usuarios con rol gerente');
     }

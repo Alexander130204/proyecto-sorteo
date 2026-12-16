@@ -1,4 +1,4 @@
-﻿import { IsArray, IsOptional, IsString, ArrayMinSize } from 'class-validator';
+import { IsArray, IsOptional, IsString, ArrayMinSize } from 'class-validator';
 
 export class PickWinnersDto {
   @IsArray()
@@ -8,5 +8,5 @@ export class PickWinnersDto {
 
   @IsOptional()
   @IsString()
-  prize?: string;
+  prize: string;
 }

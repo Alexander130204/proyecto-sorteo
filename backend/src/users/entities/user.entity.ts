@@ -1,4 +1,4 @@
-﻿import {
+import {
   Column,
   CreateDateColumn,
   Entity,
@@ -27,7 +27,7 @@ export class User {
   role: UserRole;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
-  location?: string | null;
+  location: string | null;
 
   @Column({ default: true })
   active: boolean;

@@ -1,4 +1,4 @@
-﻿import {
+import {
   IsEnum,
   IsOptional,
   IsString,
@@ -21,9 +21,9 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsEnum(UserRole)
-  role?: UserRole; // por defecto ADMIN
+  role: UserRole; // por defecto ADMIN
 
   @IsOptional()
   @IsString()
-  location?: string;
+  location: string;
 }

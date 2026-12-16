@@ -1,4 +1,4 @@
-﻿import {
+import {
   Column,
   CreateDateColumn,
   Entity,
@@ -19,7 +19,7 @@ export class Raffle {
   title: string;
 
   @Column({ type: 'text', nullable: true })
-  description?: string;
+  description: string;
 
   @Column({ type: 'enum', enum: RaffleStatus, default: RaffleStatus.DRAFT })
   status: RaffleStatus;
@@ -29,10 +29,13 @@ export class Raffle {
   participants: string[];
 
   @Column({ name: 'winner_name', type: 'varchar', nullable: true })
-  winnerName?: string | null;
+  winnerName: string | null;
 
   @Column({ name: 'drawn_at', type: 'timestamp', nullable: true })
-  drawnAt?: Date | null;
+  drawnAt: Date | null;
+
+  @Column({ name: 'winner_finalized_at', type: 'timestamp', nullable: true })
+  winnerFinalizedAt: Date | null;
 
   @ManyToOne(() => User, (user) => user.raffles, { eager: true })
   @JoinColumn({ name: 'created_by_id' })

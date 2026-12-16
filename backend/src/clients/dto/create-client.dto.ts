@@ -1,4 +1,4 @@
-﻿import { IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class CreateClientDto {
   @IsString()
@@ -19,5 +19,5 @@ export class CreateClientDto {
 
   @IsOptional()
   @IsString()
-  notes?: string;
+  notes: string;
 }

@@ -1,4 +1,4 @@
-﻿import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Ticket } from './entities/ticket.entity';
@@ -17,20 +17,33 @@ export class TicketsService {
     return (value || '').trim().toLowerCase();
   }
 
-  private async findByTicketNumber(ticketNumber: string): Promise<Ticket | null> {
-    return this.ticketsRepo
+  private async findByTicketNumber(
+    ticketNumber: string,
+    location: string | null,
+    excludeId?: string,
+  ): Promise<Ticket | null> {
+    const query = this.ticketsRepo
       .createQueryBuilder('t')
-      .where('LOWER(t.ticketNumber) = :ticketNumber', { ticketNumber: this.normalize(ticketNumber) })
-      .getOne();
+      .where('LOWER(TRIM(t.ticketNumber)) = :ticketNumber', { ticketNumber: this.normalize(ticketNumber) });
+
+    if (location === null) {
+      query.andWhere('t.location IS NULL');
+    } else {
+      query.andWhere('LOWER(TRIM(t.location)) = :location', { location: this.normalize(location) });
+    }
+
+    if (excludeId) query.andWhere('t.id != :excludeId', { excludeId });
+
+    return query.getOne();
   }
 
   async create(dto: CreateTicketDto, creator: User): Promise<Ticket> {
     const ticketNumber = dto.ticketNumber.trim();
-    const location = dto.location?.trim() || creator.location?.trim() || null;
+    const location = dto.location?.trim() || creator?.location?.trim() || null;
 
     // El número de ticket no se puede repetir, a menos que sea de distinta ubicación
-    const existing = await this.findByTicketNumber(ticketNumber);
-    if (existing && this.normalize(existing.location) === this.normalize(location)) {
+    const existing = await this.findByTicketNumber(ticketNumber, location);
+    if (existing) {
       throw new ConflictException('Ya existe un ticket/factura con ese número en esta ubicación');
     }
 
@@ -67,17 +80,17 @@ export class TicketsService {
 
     const nextTicketNumber = dto.ticketNumber ?? ticket.ticketNumber;
     const nextLocation = typeof dto.location === 'string'
-      ? dto.location.trim() || null
-      : ticket.location ?? null;
-    const existing = await this.findByTicketNumber(nextTicketNumber);
-    if (existing && existing.id !== id && this.normalize(existing.location) === this.normalize(nextLocation)) {
+      ? (dto.location?.trim() || null)
+      : (ticket.location ?? null);
+    const existing = await this.findByTicketNumber(nextTicketNumber, nextLocation, id);
+    if (existing) {
       throw new ConflictException('Ya existe un ticket/factura con ese número en esta ubicación');
     }
 
     Object.assign(ticket, {
       ...dto,
       location: typeof dto.location === 'string' ? nextLocation : ticket.location,
-      notes: dto.notes === '' ? null : dto.notes ?? ticket.notes,
+      notes: dto.notes === '' ? null : (dto.notes ?? ticket.notes),
     });
     return this.ticketsRepo.save(ticket);
   }

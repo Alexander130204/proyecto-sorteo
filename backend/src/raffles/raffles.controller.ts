@@ -1,4 +1,4 @@
-﻿import {
+import {
   Body,
   Controller,
   Delete,
@@ -56,6 +56,12 @@ export class RafflesController {
   @Roles(UserRole.ADMIN)
   reroll(@Param('id') id: string, @Body() dto: RerollRaffleDto) {
     return this.rafflesService.reroll(id, dto.location);
+  }
+
+  @Post(':id/finalize-winners')
+  @Roles(UserRole.ADMIN)
+  finalizeWinners(@Param('id') id: string) {
+    return this.rafflesService.finalizeWinners(id);
   }
 
   // Solo ADMIN puede editar (detalles / estado). El servicio valida transiciones.

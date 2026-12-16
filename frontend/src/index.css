@@ -293,6 +293,72 @@ code {
 .btn-small { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
 .btn-block { width: 100%; }
 
+/* Invoice autofill toolbar */
+.autofill-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: -4px;
+}
+.autofill-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.autofill-check input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.autofill-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.autofill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #5a7398;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.autofill-btn:hover:not(:disabled) { background: #eef4ff; color: #274b85; }
+.autofill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.autofill-btn-primary {
+  color: #2a5297;
+  border-color: #d3e1f7;
+  background: #f2f7ff;
+}
+.autofill-btn-primary:hover:not(:disabled) { background: #e4edff; color: #1e3a8a; border-color: #b9cff0; }
+.autofill-btn-file {
+  width: 29px;
+  padding: 0;
+  border-color: #dbe5f4;
+  color: #7089ad;
+  background: #fafcff;
+}
+.autofill-btn-file:hover:not(:disabled) { background: #eef4ff; color: #274b85; border-color: #b9cff0; }
+.autofill-icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
 /* Alerts */
 .alert {
   padding: 14px 16px;
@@ -490,14 +556,28 @@ code {
 .login-brand h1 { margin: 0 0 8px; font-size: 31px; color: #142d5d; letter-spacing: -0.6px; }
 .login-brand p { margin: 0; }
 
-.password-input-wrap { display: flex; align-items: stretch; gap: 8px; }
-.password-input-wrap input { flex: 1; }
+.password-input-wrap { position: relative; display: flex; align-items: stretch; }
+.password-input-wrap input { width: 100%; padding-right: 48px; }
 .password-toggle {
-  border: 1px solid #cfdcf0;
-  background: #f7faff;
-  min-width: 74px;
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #6f86a8;
+  cursor: pointer;
+  transition: all var(--transition);
 }
-.password-toggle:hover:not(:disabled) { background: #eef4ff; }
+.password-toggle:hover { background: #edf3ff; color: #274b85; }
+.password-toggle:focus-visible { outline: 2px solid #4f8fe8; outline-offset: 2px; }
+.eye-icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .login-hint {
   margin-top: 20px;
   padding-top: 18px;
@@ -538,3 +618,45 @@ code {
   .brand-title { font-size: 20px; }
 }
 
+
+
+/* Charts / stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.stat-box {
+  background: linear-gradient(180deg, #f8fbff 0%, #eef4ff 100%);
+  border: 1px solid #dbe7fb;
+  border-radius: 14px;
+  padding: 16px;
+}
+.stat-value { font-size: 30px; font-weight: 800; color: #163a7a; line-height: 1; }
+.stat-label { margin-top: 6px; font-size: 13px; color: var(--ink-muted); font-weight: 600; }
+.simple-chart { display: flex; flex-direction: column; gap: 12px; }
+.simple-chart-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; }
+.simple-chart-label { font-size: 14px; font-weight: 650; color: #29466f; }
+.simple-chart-track { background: #e9effa; border-radius: 999px; overflow: hidden; min-height: 34px; }
+.simple-chart-bar {
+  min-height: 34px;
+  min-width: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px;
+  color: #fff;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.2);
+}
+.simple-chart-value { font-size: 13px; }
+
+@media (max-width: 860px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .simple-chart-row { grid-template-columns: 1fr; gap: 6px; }
+}
+@media (max-width: 560px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+}

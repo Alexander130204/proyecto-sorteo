@@ -12,7 +12,7 @@ export default function ProtectedRoute({ children, roles }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (roles && roles.length > 0 && !roles.includes(user.role)) {
+  if (roles && roles.length > 0 && !roles.includes(user?.role)) {
     return <div className="page-center"><div className="card error">No tienes permisos para ver esta sección.</div></div>;
   }
 

@@ -60,11 +60,21 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                className="btn btn-ghost btn-small password-toggle"
+                className="password-toggle"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               >
-                {showPassword ? 'Ocultar' : 'Ver'}
+                {showPassword ? (
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="eye-icon">
+                    <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 4.2A10.8 10.8 0 0 1 12 4c5 0 9 4.5 10 8a11.8 11.8 0 0 1-2.1 3.6M6.4 6.5A12.6 12.6 0 0 0 2 12c1 3.5 5 8 10 8a10.7 10.7 0 0 0 4.1-.8" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="eye-icon">
+                    <path d="M2 12s3.6-8 10-8 10 8 10 8-3.6 8-10 8-10-8-10-8Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
               </button>
             </div>
           </label>

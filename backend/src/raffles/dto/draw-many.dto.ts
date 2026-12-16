@@ -17,10 +17,10 @@ export class DrawManyDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  location?: string;
+  location: string;
 
   @IsOptional()
   @IsInt()
   @Min(1)
-  winnerCount?: number;
+  winnerCount: number;
 }

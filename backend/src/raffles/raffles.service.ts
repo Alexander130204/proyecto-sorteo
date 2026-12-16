@@ -23,13 +23,12 @@ export class RafflesService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    // Asegura que exista un sorteo predeterminado y lo mantiene poblado con tickets elegibles
-    try {
-      const raffle = await this.ensureDefaultRaffle();
-      if (raffle) await this.syncDefaultRaffleParticipants(raffle.id);
-    } catch {
-      // No bloquear el arranque (ej. si aún no existen usuarios/seed)
-    }
+    await this.rafflesRepo
+      .createQueryBuilder()
+      .delete()
+      .from(Raffle)
+      .where('LOWER(TRIM(title)) = :title', { title: 'sorteo general' })
+      .execute();
   }
 
   async create(dto: CreateRaffleDto, creator: User): Promise<Raffle> {
@@ -44,18 +43,12 @@ export class RafflesService implements OnModuleInit {
   }
 
   async findAll(): Promise<Raffle[]> {
-    // Sincroniza el sorteo predeterminado antes de listar para que incluya los tickets nuevos
-    await this.ensureDefaultRaffleAndSync();
     return this.rafflesRepo.find({ order: { createdAt: 'DESC' } });
   }
 
   async findOne(id: string): Promise<Raffle> {
     const raffle = await this.rafflesRepo.findOne({ where: { id } });
     if (!raffle) throw new NotFoundException('Sorteo no encontrado');
-    // Si consultan el sorteo predeterminado, lo sincronizamos
-    if (this.isDefaultRaffle(raffle)) {
-      return this.syncDefaultRaffleParticipants(raffle.id);
-    }
     return raffle;
   }
 
@@ -117,24 +110,19 @@ export class RafflesService implements OnModuleInit {
     if (![RaffleStatus.OPEN, RaffleStatus.CLOSED].includes(raffle.status)) {
       throw new BadRequestException('El sorteo debe estar ABIERTO o CERRADO para poder realizarlo');
     }
-    // Si es el sorteo predeterminado, nos aseguramos de tener todos los tickets elegibles
-    let source = raffle;
-    if (this.isDefaultRaffle(raffle)) {
-      source = await this.syncDefaultRaffleParticipants(raffle.id);
-    }
-    if (!source.participants || source.participants.length === 0) {
+    if (!raffle.participants || raffle.participants.length === 0) {
       throw new BadRequestException('No hay participantes para realizar el sorteo');
     }
 
-    const winnerIndex = Math.floor(Math.random() * source.participants.length);
-    source.winnerName = source.participants[winnerIndex];
-    source.status = RaffleStatus.DRAWN;
-    source.drawnAt = new Date();
-    return this.rafflesRepo.save(source);
+    const winnerIndex = Math.floor(Math.random() * raffle.participants.length);
+    raffle.winnerName = raffle.participants[winnerIndex];
+    raffle.status = RaffleStatus.DRAWN;
+    raffle.drawnAt = new Date();
+    return this.rafflesRepo.save(raffle);
   }
 
   // Sortea varios sorteos a la vez, sin repetir personas entre sorteos ni ganadores del mismo sorteo
-  async drawMany(ids: string[], location?: string, winnerCount = 1): Promise<Raffle[]> {
+  async drawMany(ids: string[], location?: string | null, winnerCount = 1): Promise<Raffle[]> {
     const uniqueIds = Array.from(new Set((ids || []).filter(Boolean)));
     if (uniqueIds.length === 0) throw new BadRequestException('Selecciona al menos un sorteo');
     if (!Number.isSafeInteger(winnerCount) || winnerCount < 1) {
@@ -161,18 +149,18 @@ export class RafflesService implements OnModuleInit {
       }
     }
 
-    const selectedLocation = location?.trim();
+    const selectedLocation = String(location || '').trim();
     const eligibleMap = new Map<string, Ticket>();
     for (const t of tickets) {
       const cedula = (t.cedula || '').trim();
       if (!cedula || alreadyWon.has(cedula)) continue;
-      if (selectedLocation && t.location?.trim() !== selectedLocation) continue;
+      if (selectedLocation && (t.location || '').trim() !== selectedLocation) continue;
       if (!eligibleMap.has(cedula)) eligibleMap.set(cedula, t);
     }
     const eligible = Array.from(eligibleMap.values());
 
     const requiredTickets = raffles.length * winnerCount;
-    if (!Number.isSafeInteger(requiredTickets) || eligible.length < requiredTickets) {
+    if (!Number.isSafeInteger(requiredTickets) || requiredTickets < 1 || eligible.length < requiredTickets) {
       throw new BadRequestException(
         `Solo hay ${eligible.length} ticket(s) disponible(s) y se necesitan ${requiredTickets} para ` +
         `${raffles.length} sorteo(s) con ${winnerCount} ganador(es) cada uno.`,
@@ -198,54 +186,118 @@ export class RafflesService implements OnModuleInit {
     return saved;
   }
 
-  async reroll(id: string, location?: string): Promise<Raffle> {
-    const raffle = await this.findOneRaw(id);
-    if (raffle.status !== RaffleStatus.DRAWN) {
-      throw new BadRequestException('Solo se puede volver a sortear un sorteo ya realizado');
-    }
-    const winnerCount = Math.max(1, this.splitWinnerNames(raffle.winnerName).length);
-
-    const tickets = await this.ticketsRepo.find();
-    const drawnRaffles = await this.rafflesRepo.find({ where: { status: RaffleStatus.DRAWN } });
-    const alreadyWon = new Set<string>();
-    for (const drawnRaffle of drawnRaffles) {
-      if (drawnRaffle.id === raffle.id) continue;
-      for (const winner of this.splitWinnerNames(drawnRaffle.winnerName)) {
-        const cedula = this.extractCedula(winner);
-        if (cedula) alreadyWon.add(cedula);
+  async reroll(id: string, location?: string | null): Promise<Raffle> {
+    return this.rafflesRepo.manager.transaction(async (manager) => {
+      const rafflesRepo = manager.getRepository(Raffle);
+      const raffle = await rafflesRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write', tables: ['raffles'] },
+        loadEagerRelations: false,
+      });
+      if (!raffle) throw new NotFoundException('Sorteo no encontrado');
+      if (raffle.status !== RaffleStatus.DRAWN) {
+        throw new BadRequestException('Solo se puede volver a sortear un sorteo ya realizado');
       }
-    }
+      if (raffle.winnerFinalizedAt) {
+        throw new BadRequestException('Los ganadores ya fueron confirmados y sus tickets eliminados');
+      }
+      const winnerCount = Math.max(1, this.splitWinnerNames(raffle.winnerName).length);
 
-    const selectedLocation = location?.trim();
-    const eligibleMap = new Map<string, Ticket>();
-    for (const ticket of tickets) {
-      const cedula = (ticket.cedula || '').trim();
-      if (!cedula || alreadyWon.has(cedula)) continue;
-      if (selectedLocation && ticket.location?.trim() !== selectedLocation) continue;
-      if (!eligibleMap.has(cedula)) eligibleMap.set(cedula, ticket);
-    }
-    const eligible = Array.from(eligibleMap.values());
-    if (eligible.length < winnerCount) {
-      throw new BadRequestException(
-        `Solo hay ${eligible.length} ticket(s) disponible(s) para volver a sortear y se necesitan ${winnerCount}.`,
-      );
-    }
+      const tickets = await manager.getRepository(Ticket).find();
+      const drawnRaffles = await rafflesRepo.find({ where: { status: RaffleStatus.DRAWN } });
+      const alreadyWon = new Set<string>();
+      for (const drawnRaffle of drawnRaffles) {
+        if (drawnRaffle.id === raffle.id) continue;
+        for (const winner of this.splitWinnerNames(drawnRaffle.winnerName)) {
+          const cedula = this.extractCedula(winner);
+          if (cedula) alreadyWon.add(cedula);
+        }
+      }
 
-    const pool = [...eligible];
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    raffle.winnerName = pool
-      .slice(0, winnerCount)
-      .map((ticket) => this.ticketWinnerLabel(ticket))
-      .join(', ');
-    raffle.drawnAt = new Date();
-    return this.rafflesRepo.save(raffle);
+      const selectedLocation = String(location || '').trim();
+      const eligibleMap = new Map<string, Ticket>();
+      for (const ticket of tickets) {
+        const cedula = (ticket.cedula || '').trim();
+        if (!cedula || alreadyWon.has(cedula)) continue;
+        if (selectedLocation && (ticket.location || '').trim() !== selectedLocation) continue;
+        if (!eligibleMap.has(cedula)) eligibleMap.set(cedula, ticket);
+      }
+      const eligible = Array.from(eligibleMap.values());
+      if (eligible.length < winnerCount) {
+        throw new BadRequestException(
+          `Solo hay ${eligible.length} ticket(s) disponible(s) para volver a sortear y se necesitan ${winnerCount}.`,
+        );
+      }
+
+      const pool = [...eligible];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      raffle.winnerName = pool
+        .slice(0, winnerCount)
+        .map((ticket) => this.ticketWinnerLabel(ticket))
+        .join(', ');
+      raffle.drawnAt = new Date();
+      return rafflesRepo.save(raffle);
+    });
+  }
+
+  async finalizeWinners(id: string): Promise<{ raffle: Raffle; deletedTickets: number }> {
+    return this.rafflesRepo.manager.transaction(async (manager) => {
+      const rafflesRepo = manager.getRepository(Raffle);
+      const ticketsRepo = manager.getRepository(Ticket);
+      const raffle = await rafflesRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write', tables: ['raffles'] },
+        loadEagerRelations: false,
+      });
+      if (!raffle) throw new NotFoundException('Sorteo no encontrado');
+      if (raffle.status !== RaffleStatus.DRAWN) {
+        throw new BadRequestException('Primero debes realizar el sorteo');
+      }
+      if (raffle.winnerFinalizedAt) {
+        return { raffle, deletedTickets: 0 };
+      }
+
+      const winningTickets = new Map<string, Ticket>();
+      for (const winner of this.splitWinnerNames(raffle.winnerName)) {
+        const match = winner.match(/^\s*(\d{1,50})\s*-\s*.+?\s+\((\d{7,8})\)(?:\s*·\s*(.+))?\s*$/);
+        if (!match) {
+          throw new BadRequestException(
+            'No se pudo identificar de forma segura uno de los tickets ganadores; no se eliminó ningún ticket',
+          );
+        }
+
+        const [, ticketNumber, cedula, recordedLocation] = match;
+        const candidates = await ticketsRepo.find({ where: { ticketNumber, cedula } });
+        const location = recordedLocation?.trim();
+        const exactMatches = location && location !== 'Ubicación no registrada'
+          ? candidates.filter((ticket) => (ticket.location || '').trim() === location)
+          : candidates;
+
+        if (exactMatches.length !== 1 || winningTickets.has(exactMatches[0]?.id)) {
+          throw new BadRequestException(
+            'No se pudo identificar de forma única uno de los tickets ganadores; no se eliminó ningún ticket',
+          );
+        }
+        winningTickets.set(exactMatches[0].id, exactMatches[0]);
+      }
+
+      if (winningTickets.size === 0) {
+        throw new BadRequestException('Este sorteo no tiene tickets ganadores para eliminar');
+      }
+
+      const ticketsToDelete = Array.from(winningTickets.values());
+      await ticketsRepo.remove(ticketsToDelete);
+      raffle.winnerFinalizedAt = new Date();
+      const savedRaffle = await rafflesRepo.save(raffle);
+      return { raffle: savedRaffle, deletedTickets: ticketsToDelete.length };
+    });
   }
 
   // Sorteo aleatorio: toma N tickets desde BD (elegibles) y guarda ganadores automáticamente
-  async drawRandomFromTickets(id: string, count: number, prize?: string): Promise<Raffle> {
+  async drawRandomFromTickets(id: string, count: number, prize?: string | null): Promise<Raffle> {
     const raffle = await this.findOneRaw(id);
     if (raffle.status === RaffleStatus.DRAWN) {
       throw new BadRequestException('Este sorteo ya fue realizado');
@@ -310,7 +362,7 @@ export class RafflesService implements OnModuleInit {
   }
 
   // Permite al administrador elegir manualmente a los ganadores (desde tickets registrados por gerentes)
-  async pickWinners(id: string, winners: string[], prize?: string): Promise<Raffle> {
+  async pickWinners(id: string, winners: string[], prize?: string | null): Promise<Raffle> {
     const raffle = await this.findOneRaw(id);
     if (raffle.status === RaffleStatus.DRAWN) {
       throw new BadRequestException('Este sorteo ya fue realizado');
@@ -380,86 +432,6 @@ export class RafflesService implements OnModuleInit {
     return raffle;
   }
 
-  private isDefaultRaffle(raffle: Raffle): boolean {
-    return (raffle.title || '').trim().toLowerCase() === 'sorteo general';
-  }
-
-  private async ensureDefaultRaffle(): Promise<Raffle | null> {
-    let raffle = await this.rafflesRepo
-      .createQueryBuilder('r')
-      .where('LOWER(r.title) = :title', { title: 'sorteo general' })
-      .getOne();
-
-    if (!raffle) {
-      const firstUser = await this.rafflesRepo.manager.getRepository(User).find({ take: 1, order: { createdAt: 'ASC' as any } });
-      const creatorId = firstUser[0]?.id;
-      if (!creatorId) {
-        // Si aún no hay usuarios, se intentará más tarde (ej. al listar)
-        return null;
-      }
-      raffle = this.rafflesRepo.create({
-        title: 'Sorteo General',
-        description: 'Sorteo predeterminado: incluye automáticamente los tickets registrados (excepto personas que ya ganaron).',
-        participants: [],
-        status: RaffleStatus.OPEN,
-        createdBy: { id: creatorId } as User,
-      });
-      raffle = await this.rafflesRepo.save(raffle);
-    } else {
-      // Asegurar que esté abierto si aún no se ha realizado
-      if (raffle.status === RaffleStatus.DRAFT) {
-        raffle.status = RaffleStatus.OPEN;
-        raffle = await this.rafflesRepo.save(raffle);
-      }
-    }
-    return raffle;
-  }
-
-  private async ensureDefaultRaffleAndSync(): Promise<Raffle | null> {
-    try {
-      const raffle = await this.ensureDefaultRaffle();
-      if (!raffle) return null;
-      await this.syncDefaultRaffleParticipants(raffle.id);
-      return raffle;
-    } catch {
-      return null;
-    }
-  }
-
-  private async syncDefaultRaffleParticipants(raffleId: string): Promise<Raffle> {
-    const raffle = await this.findOneRaw(raffleId);
-    if (raffle.status === RaffleStatus.DRAWN) return raffle;
-
-    const tickets = await this.ticketsRepo.find();
-    const drawnRaffles = await this.rafflesRepo.find({ where: { status: RaffleStatus.DRAWN } });
-    const alreadyWon = new Set<string>();
-    for (const r of drawnRaffles) {
-      for (const w of this.splitWinnerNames(r.winnerName)) {
-        const c = this.extractCedula(w);
-        if (c) alreadyWon.add(c);
-      }
-    }
-
-    const labels = tickets
-      .filter((t) => !alreadyWon.has(t.cedula))
-      .map((t) => `${t.ticketNumber} - ${t.customerName} (${t.cedula})`);
-
-    // Unir con participantes existentes (sin duplicados) para no perder nada
-    const merged = Array.from(new Set([...(raffle.participants || []), ...labels]));
-    const sameLength = merged.length === (raffle.participants || []).length;
-    const sameItems = sameLength && merged.every((v) => (raffle.participants || []).includes(v));
-    if (!sameItems) {
-      raffle.participants = merged;
-      if (raffle.status === RaffleStatus.DRAFT) raffle.status = RaffleStatus.OPEN;
-      return this.rafflesRepo.save(raffle);
-    }
-    if (raffle.status === RaffleStatus.DRAFT) {
-      raffle.status = RaffleStatus.OPEN;
-      return this.rafflesRepo.save(raffle);
-    }
-    return raffle;
-  }
-
   private assertValidTransition(current: RaffleStatus, next: RaffleStatus) {
     const allowed: Record<RaffleStatus, RaffleStatus[]> = {
       [RaffleStatus.DRAFT]: [RaffleStatus.OPEN],
@@ -485,11 +457,11 @@ export class RafflesService implements OnModuleInit {
   }
 
   private ticketWinnerLabel(ticket: Ticket): string {
-    const location = ticket.location?.trim() || 'Ubicación no registrada';
+    const location = ticket?.location?.trim() || 'Ubicación no registrada';
     return `${ticket.ticketNumber} - ${ticket.customerName} (${ticket.cedula}) · ${location}`;
   }
 
-  private splitWinnerNames(winnerName?: string | null): string[] {
+  private splitWinnerNames(winnerName: string | null): string[] {
     if (!winnerName) return [];
     return winnerName.split(',').map((s) => s.trim()).filter(Boolean);
   }
