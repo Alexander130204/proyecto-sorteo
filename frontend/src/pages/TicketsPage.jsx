@@ -113,7 +113,84 @@ function splitInvoiceBlocks(raw) {
   });
 }
 
+function normalizeHeader(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function resolveLocation(raw, knownLocations = []) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  const norm = normalizeHeader(value);
+  if (!norm) return '';
+  for (const loc of knownLocations) {
+    const n = normalizeHeader(loc);
+    if (n && norm === n) return loc;
+  }
+  const aliases = {
+    av10: 'AV10', bellavista: 'Bella Vista', lalimpia: 'Limpia', limpia: 'Limpia',
+    rubio: 'Las Rubio', lasrubio: 'Las Rubio', fuente: 'La Fuente', lafuente: 'La Fuente',
+    mallsanfrancisco: 'Mall', mall: 'Mall', mallcentro: 'Mall', ojeda: 'Maraplus Ciudad Ojeda',
+    maraplusciudadojeda: 'Maraplus Ciudad Ojeda', lacastellana: 'Castellana', castellana: 'Castellana',
+    losruices: 'Ruices', ruices: 'Ruices', intersalud: 'Intersalud', laestrella: 'La Estrella',
+    supersalud: 'Supersalud', candelariaexpress: 'Candelaria Express', candelaria: 'Candelaria',
+    florida: 'Florida', norte: 'Norte', mercedes: 'Mercedes', coromoto: 'Coromoto',
+    cumbres: 'Cumbres', losleones: 'Los Leones', coches: 'Coches', indiomara: 'Indiomara',
+  };
+  if (aliases[norm]) {
+    const mapped = aliases[norm];
+    const found = knownLocations.find((l) => normalizeHeader(l) === normalizeHeader(mapped));
+    return found || mapped;
+  }
+  let best = '';
+  for (const loc of knownLocations) {
+    const n = normalizeHeader(loc);
+    if (n && (norm.includes(n) || n.includes(norm))) {
+      if (!best || n.length > normalizeHeader(best).length) best = loc;
+    }
+  }
+  return best || value.slice(0, 120);
+}
+
+function parseDelimitedInvoices(raw, knownLocations = []) {
+  const lines = String(raw || '').replace(/\r/g, '\n').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return null;
+  const first = lines[0].replace(/^\uFEFF/, '');
+  const delim = ['\t', ';', '|', ','].find((d) => first.includes(d));
+  if (!delim) return null;
+  const split = (line) => line.replace(/^\uFEFF/, '').split(delim).map((c) => String(c || '').trim());
+  const headers = split(first).map(normalizeHeader);
+  const idx = (names) => headers.findIndex((h) => names.includes(h));
+  const iTicket = idx(['factura','ticket','nrofactura','numerofactura','numeroticket','nroticket','nro','numero','no','nofactura','recibo','nrodefactura']);
+  const iName = idx(['nombre','nombredelcliente','cliente','nombrecliente','razonsocial','nombres','nombreyapellido']);
+  const iCedula = idx(['cedula','ceduladeidentidad','ci','rif','documento','cedulaidentidad','cedularif']);
+  const iPhone = idx(['telefono','telf','celular','whatsapp','contacto','tlf','telefonocelular']);
+  const iLoc = idx(['farmacia','sucursal','ubicacion','tienda','local','sede']);
+  const iNotes = idx(['nota','notas','observacion','observaciones']);
+  const headerHits = [iTicket,iName,iCedula,iPhone,iLoc].filter((i)=>i>=0).length;
+  if (headerHits < 2 || (iTicket < 0 && iName < 0)) return null;
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = split(lines[i]);
+    if (cols.every((c) => !c)) continue;
+    const ticketNumber = (iTicket >= 0 ? (cols[iTicket] || '') : '').replace(/\D/g, '').slice(0, 50);
+    const customerName = (iName >= 0 ? (cols[iName] || '') : '').replace(/[^A-Za-z?????????????? ]/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 150);
+    const cedula = (iCedula >= 0 ? (cols[iCedula] || '') : '').replace(/\D/g, '').slice(0, 8);
+    const phoneRaw = (iPhone >= 0 ? (cols[iPhone] || '') : '').replace(/\D/g, '');
+    const phone = phoneRaw.length === 10 ? ('0' + phoneRaw).slice(0, 11) : phoneRaw.slice(0, 11);
+    const location = resolveLocation(iLoc >= 0 ? (cols[iLoc] || '') : '', knownLocations);
+    if (!ticketNumber && !customerName && !cedula && !phone && !location) continue;
+    rows.push({ ticketNumber, customerName, cedula, phone, location, notes: iNotes >= 0 ? (cols[iNotes] || '').trim() : '' });
+  }
+  return rows.length ? rows : null;
+}
+
 function parseInvoicesText(raw, knownLocations = []) {
+  const delimited = parseDelimitedInvoices(raw, knownLocations);
+  if (delimited) return delimited;
   return splitInvoiceBlocks(raw).map((block) => parseInvoiceText(block, knownLocations));
 }
 
