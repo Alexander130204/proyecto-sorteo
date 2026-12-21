@@ -118,13 +118,15 @@ function parseInvoicesText(raw, knownLocations = []) {
 }
 
 export default function TicketsPage() {
-  const { isManager, user } = useAuth();
+  const { isManager, isAdmin, user } = useAuth();
+  const canManageTickets = isManager || isAdmin;
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ ...emptyForm, location: user?.location || '' });
   const [saving, setSaving] = useState(false);
+  const [saveProgress, setSaveProgress] = useState(null); // { current, total }
   const [invoiceText, setInvoiceText] = useState('');
   const [parsingNote, setParsingNote] = useState('');
   const [autoSaveOnLoad, setAutoSaveOnLoad] = useState(false);
@@ -237,13 +239,16 @@ export default function TicketsPage() {
     }
 
     setSaving(true);
+    setSaveProgress({ current: 0, total: valid.length });
     setError('');
     setNotice('');
     const saved = [];
     const failed = duplicates.map(({ payload }) =>
       `${payload.ticketNumber}: ya existe en la sucursal ${payload.location}`
     );
-    for (const { payload } of valid) {
+    for (let i = 0; i < valid.length; i++) {
+      const { payload } = valid[i];
+      setSaveProgress({ current: i + 1, total: valid.length });
       try {
         await api.createTicket(payload);
         saved.push(payload.ticketNumber);
@@ -252,6 +257,7 @@ export default function TicketsPage() {
       }
     }
     setSaving(false);
+    setSaveProgress(null);
 
     const allSaved = saved.length === items.length;
     if (saved.length > 0) {
@@ -342,6 +348,7 @@ export default function TicketsPage() {
     }
 
     setSaving(true);
+    setSaveProgress({ current: 1, total: 1 });
     setError('');
     setNotice('');
     try {
@@ -355,6 +362,7 @@ export default function TicketsPage() {
       setError(err.message || 'No se pudo registrar el ticket');
     } finally {
       setSaving(false);
+      setSaveProgress(null);
     }
   };
 
@@ -376,7 +384,7 @@ export default function TicketsPage() {
         <div>
           <p className="eyebrow">Registro</p>
           <h1>Tickets / Facturas</h1>
-          <p className="muted">Los gerentes registran los tickets (facturas) con los datos del cliente. Los administradores los usan para elegir ganadores.</p>
+          <p className="muted">Gerentes y administradores pueden registrar tickets (facturas) con los datos del cliente. Los administradores tambiǸn los usan para elegir ganadores.</p>
         </div>
       </div>
 
@@ -384,7 +392,7 @@ export default function TicketsPage() {
       {notice && <div className="alert alert-success">{notice}</div>}
 
       <div className="grid-2">
-        {isManager && (
+        {canManageTickets && (
           <section className="card">
             <div className="card-header">
               <h2>Registrar ticket</h2>
@@ -417,8 +425,13 @@ export default function TicketsPage() {
                   <button type="button" className="autofill-btn" onClick={onAutofill} disabled={!invoiceText.trim() || saving}>
                     Autocompletar
                   </button>
-                  <button type="button" className="autofill-btn autofill-btn-primary" onClick={onAutofillAndSave} disabled={!invoiceText.trim() || saving}>
-                    {saving ? 'Guardando...' : parsedBatch.length > 1 ? `Guardar ${parsedBatch.length}` : 'Guardar'}
+                  <button type="button" className={`autofill-btn autofill-btn-primary${saving ? ' btn-loading' : ''}`} onClick={onAutofillAndSave} disabled={!invoiceText.trim() || saving}>
+                    {saving && <span className="spinner spinner-sm" aria-hidden="true" />}
+                    {saving
+                      ? (saveProgress && saveProgress.total > 1
+                        ? `Guardando ${saveProgress.current}/${saveProgress.total}...`
+                        : 'Guardando...')
+                      : parsedBatch.length > 1 ? `Guardar ${parsedBatch.length}` : 'Guardar'}
                   </button>
                   <label className="autofill-btn autofill-btn-file" title="Cargar archivo TXT">
                     <svg viewBox="0 0 24 24" aria-hidden="true" className="autofill-icon">
@@ -443,6 +456,17 @@ export default function TicketsPage() {
                     ].filter(Boolean).join(' · ') || 'sin datos detectados'}`
                   )}
                 </small>
+              )}
+
+              {saving && (
+                <div className="saving-indicator" role="status" aria-live="polite">
+                  <span className="spinner" aria-hidden="true" />
+                  <span>
+                    {saveProgress && saveProgress.total > 1
+                      ? `Subiendo tickets a la base de datos (${saveProgress.current} de ${saveProgress.total})...`
+                      : 'Subiendo ticket a la base de datos...'}
+                  </span>
+                </div>
               )}
 
               {parsingNote && <div className="alert" style={{ marginBottom: 0, background: '#f5f8ff', borderColor: '#dbe6fb', color: '#35507a' }}>{parsingNote}</div>}
@@ -524,14 +548,19 @@ export default function TicketsPage() {
                 <span>Notas (opcional)</span>
                 <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Observación" />
               </label>
-              <button className="btn btn-primary" type="submit" disabled={saving}>
-                {saving ? 'Guardando...' : 'Registrar ticket'}
+              <button className={`btn btn-primary${saving ? ' btn-loading' : ''}`} type="submit" disabled={saving}>
+                {saving && <span className="spinner spinner-sm" aria-hidden="true" />}
+                {saving
+                  ? (saveProgress && saveProgress.total > 1
+                    ? `Guardando ${saveProgress.current}/${saveProgress.total}...`
+                    : 'Guardando...')
+                  : 'Registrar ticket'}
               </button>
             </form>
           </section>
         )}
 
-        <section className="card" style={!isManager ? { gridColumn: '1 / -1' } : undefined}>
+        <section className="card" style={!canManageTickets ? { gridColumn: '1 / -1' } : undefined}>
           <div className="card-header row-between">
             <div>
               <h2>Tickets registrados</h2>
@@ -556,7 +585,7 @@ export default function TicketsPage() {
                     <th>Ubicación</th>
                     <th>Registrado por</th>
                     <th>Fecha</th>
-                    {isManager && <th></th>}
+                    {canManageTickets && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -569,7 +598,7 @@ export default function TicketsPage() {
                       <td className="muted">{t.location || '-'}</td>
                       <td className="muted">{t.createdBy?.name || '-'}</td>
                       <td className="muted">{formatDate(t.createdAt)}</td>
-                      {isManager && (
+                      {canManageTickets && (
                         <td className="td-actions">
                           <button className="btn btn-small btn-danger" onClick={() => onDelete(t)}>Eliminar</button>
                         </td>

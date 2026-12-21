@@ -22,9 +22,9 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 export class TicketsController {
   constructor(private readonly ticketsService: TicketsService) {}
 
-  // MANAGER registra tickets/facturas
+  // MANAGER y ADMIN registran tickets/facturas
   @Post()
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   create(@Body() dto: CreateTicketDto, @CurrentUser() user: any) {
     return this.ticketsService.create(dto, user);
   }
@@ -43,13 +43,13 @@ export class TicketsController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   update(@Param('id') id: string, @Body() dto: UpdateTicketDto) {
     return this.ticketsService.update(id, dto);
   }
 
   @Delete(':id')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.ADMIN)
   remove(@Param('id') id: string) {
     return this.ticketsService.remove(id);
   }

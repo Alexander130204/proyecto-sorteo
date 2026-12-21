@@ -38,7 +38,14 @@ export function AuthProvider({ children }) {
   };
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, isManager: user?.role === 'manager' }),
+    () => ({
+      user,
+      loading,
+      login,
+      logout,
+      isManager: user?.role === 'manager',
+      isAdmin: user?.role === 'admin',
+    }),
     [user, loading],
   );
 
