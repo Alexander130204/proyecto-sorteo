@@ -18,4 +18,7 @@ export const LOCATIONS = [
   'Indiomara',
   'Ruices',
   'Los Leones',
+  'Intersalud',
+  'Supersalud',
+  'La Estrella',
 ];
