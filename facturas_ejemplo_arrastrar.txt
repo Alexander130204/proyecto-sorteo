@@ -1,0 +1,6 @@
+Factura	nombre del cliente	Cedula	Telefono	Farmacia
+5001001	Maria Gonzalez	12345678	04141234567	Candelaria
+5001002	Carlos Perez	87654321	04241239876	Castellana
+5001003	Ana Rodriguez	14567890	04161445566	Maraplus Ciudad Ojeda
+5001004	Luis Fernandez	20123456	04127654321	Bella Vista
+5001005	Daniela Suarez	9876543	04265551234	La Fuente

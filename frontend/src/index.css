@@ -371,8 +371,9 @@ code {
 .alert-success { background: #e9f8f1; color: #156c4a; border-color: #c9eadb; }
 
 /* Table */
-.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap { overflow: auto; -webkit-overflow-scrolling: touch; max-height: min(60vh, 560px); }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table thead th { position: sticky; top: 0; background: #fff; z-index: 1; box-shadow: inset 0 -1px 0 #e7edf7; }
 .table th, .table td {
   padding: 13px 12px;
   text-align: left;
@@ -389,6 +390,9 @@ code {
 }
 .table tbody tr { transition: background var(--transition); }
 .table tbody tr:hover { background: #f5f8ff; }
+.table tbody tr.row-selected { background: #eef5ff; }
+.table input[type='checkbox'] { width: 16px; height: 16px; accent-color: #3b82f6; cursor: pointer; }
+.table-actions { display: flex; align-items: center; gap: 8px; }
 .td-title { font-weight: 650; color: #1b376a; }
 .td-sub { font-size: 12px; color: var(--ink-muted); margin-top: 3px; max-width: 320px; }
 .td-actions { white-space: nowrap; text-align: right; display: flex; gap: 8px; justify-content: flex-end; }
@@ -687,3 +691,14 @@ code {
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+/* Dropzone */
+.dropzone { position: relative; border: 1px dashed #bfd0ea; border-radius: 12px; background: #fbfdff; transition: border-color var(--transition), background var(--transition), box-shadow var(--transition); }
+.dropzone textarea { border: none; background: transparent; min-height: 120px; resize: vertical; }
+.dropzone textarea:focus { box-shadow: none; }
+.dropzone:focus-within { border-color: #8eb3ef; box-shadow: 0 0 0 4px rgba(59,130,246,0.10); }
+.dropzone.dragover { border-color: #3b82f6; background: #eef5ff; box-shadow: 0 0 0 4px rgba(59,130,246,0.12); }
+.dropzone.disabled { opacity: 0.75; }
+.dropzone-hint { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 10px; font-size: 12px; color: #56709a; }
+.dropzone-hint strong { color: #2f5ea8; font-size: 12px; }
+.dropzone-hint-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; border-radius: 12px; background: rgba(238,245,255,0.92); color: #2f5ea8; font-size: 13px; font-weight: 700; pointer-events: none; text-align: center; }

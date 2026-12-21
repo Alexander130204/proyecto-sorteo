@@ -177,7 +177,7 @@ function parseDelimitedInvoices(raw, knownLocations = []) {
     const cols = split(lines[i]);
     if (cols.every((c) => !c)) continue;
     const ticketNumber = (iTicket >= 0 ? (cols[iTicket] || '') : '').replace(/\D/g, '').slice(0, 50);
-    const customerName = (iName >= 0 ? (cols[iName] || '') : '').replace(/[^A-Za-z?????????????? ]/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 150);
+    const customerName = (iName >= 0 ? (cols[iName] || '') : '').replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 150);
     const cedula = (iCedula >= 0 ? (cols[iCedula] || '') : '').replace(/\D/g, '').slice(0, 8);
     const phoneRaw = (iPhone >= 0 ? (cols[iPhone] || '') : '').replace(/\D/g, '');
     const phone = phoneRaw.length === 10 ? ('0' + phoneRaw).slice(0, 11) : phoneRaw.slice(0, 11);
@@ -207,6 +207,9 @@ export default function TicketsPage() {
   const [invoiceText, setInvoiceText] = useState('');
   const [parsingNote, setParsingNote] = useState('');
   const [autoSaveOnLoad, setAutoSaveOnLoad] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [deleting, setDeleting] = useState(false);
   const locations = Array.from(new Set([...LOCATIONS, user?.location].filter(Boolean)));
 
   const load = async () => {
@@ -226,6 +229,20 @@ export default function TicketsPage() {
 
   const parsedBatch = useMemo(() => parseInvoicesText(invoiceText, locations), [invoiceText, locations]);
   const parsedPreview = parsedBatch[0] || {};
+  const selectedTickets = tickets.filter((t) => selectedIds.has(t.id));
+  const allSelected = tickets.length > 0 && selectedTickets.length === tickets.length;
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(tickets.map((t) => t.id)));
+  };
 
   const buildPayloadFromParsed = (parsed) => ({
     ticketNumber: (parsed.ticketNumber || '').trim(),
@@ -370,8 +387,7 @@ export default function TicketsPage() {
     await saveBatch(parsedBatch);
   };
 
-  const onInvoiceFile = async (e) => {
-    const file = e.target.files?.[0];
+  const processInvoiceFile = async (file, { autoSave = autoSaveOnLoad } = {}) => {
     if (!file) return;
     setError('');
     setNotice('');
@@ -387,7 +403,7 @@ export default function TicketsPage() {
         return;
       }
 
-      if (autoSaveOnLoad) {
+      if (autoSave) {
         setParsingNote(
           batch.length > 1
             ? `Archivo cargado: ${file.name}. Se detectaron ${batch.length} factura(s)/ticket(s). Guardando todas...`
@@ -404,9 +420,37 @@ export default function TicketsPage() {
       }
     } catch {
       setParsingNote('No se pudo leer el archivo. Pega el texto de la factura manualmente.');
-    } finally {
-      e.target.value = '';
     }
+  };
+
+  const onInvoiceFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processInvoiceFile(file);
+    e.target.value = '';
+  };
+
+  const onDragOverInvoice = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!saving) setIsDragging(true);
+  };
+
+  const onDragLeaveInvoice = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setIsDragging(false);
+  };
+
+  const onDropInvoice = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (saving) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    await processInvoiceFile(file);
   };
 
   const onCreate = async (e) => {
@@ -449,9 +493,36 @@ export default function TicketsPage() {
     setError('');
     try {
       await api.deleteTicket(t.id);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(t.id);
+        return next;
+      });
       await load();
     } catch (err) {
       setError(err.message || 'No se pudo eliminar');
+    }
+  };
+
+  const onDeleteSelected = async () => {
+    const chosen = tickets.filter((t) => selectedIds.has(t.id));
+    if (chosen.length === 0) return;
+    const ok = window.confirm(`¿Eliminar ${chosen.length} ticket(s)/factura(s) seleccionado(s)?`);
+    if (!ok) return;
+    setError('');
+    setNotice('');
+    setDeleting(true);
+    try {
+      for (const t of chosen) {
+        await api.deleteTicket(t.id);
+      }
+      setSelectedIds(new Set());
+      setNotice(`${chosen.length} ticket(s)/factura(s) eliminado(s).`);
+    } catch (err) {
+      setError(err.message || 'No se pudieron eliminar los tickets seleccionados');
+    } finally {
+      setDeleting(false);
+      await load();
     }
   };
 
@@ -461,7 +532,7 @@ export default function TicketsPage() {
         <div>
           <p className="eyebrow">Registro</p>
           <h1>Tickets / Facturas</h1>
-          <p className="muted">Gerentes y administradores pueden registrar tickets (facturas) con los datos del cliente. Los administradores tambiǸn los usan para elegir ganadores.</p>
+          <p className="muted">Gerentes y administradores pueden registrar tickets (facturas) con los datos del cliente. Los administradores también los usan para elegir ganadores.</p>
         </div>
       </div>
 
@@ -479,12 +550,25 @@ export default function TicketsPage() {
             <div className="form" style={{ marginBottom: 18 }}>
               <label className="field">
                 <span>Autocompletar desde factura (texto)</span>
-                <textarea
-                  value={invoiceText}
-                  onChange={(e) => setInvoiceText(e.target.value)}
-                  rows={5}
-                  placeholder={'Pega aquí el texto de la factura...\nEj:\nFactura: 00012345\nCliente: Juan Pérez\nCédula: V-12345678\nTeléfono: 04141234567\nSucursal: Candelaria'}
-                />
+                <div
+                  className={`dropzone ${isDragging ? 'dragover' : ''} ${saving ? 'disabled' : ''}`}
+                  onDragEnter={onDragOverInvoice}
+                  onDragOver={onDragOverInvoice}
+                  onDragLeave={onDragLeaveInvoice}
+                  onDrop={onDropInvoice}
+                >
+                  <textarea
+                    value={invoiceText}
+                    onChange={(e) => setInvoiceText(e.target.value)}
+                    rows={5}
+                    placeholder={'Pega aquí el texto de la factura...\nEj:\nFactura: 00012345\nCliente: Juan Pérez\nCédula: V-12345678\nTeléfono: 04141234567\nSucursal: Candelaria'}
+                  />
+                  {isDragging && (
+                    <div className="dropzone-hint dropzone-hint-overlay" aria-hidden="true">
+                      <strong>Suelta el archivo para cargarlo</strong>
+                    </div>
+                  )}
+                </div>
                 <small className="muted">Pega una o varias facturas/tickets, o carga un archivo de texto. El sistema detecta cada factura y las guarda todas juntas.</small>
               </label>
 
@@ -643,7 +727,14 @@ export default function TicketsPage() {
               <h2>Tickets registrados</h2>
               <p className="muted">{tickets.length} ticket(s)</p>
             </div>
-            <button className="btn btn-ghost" onClick={load} disabled={loading}>Actualizar</button>
+            <div className="table-actions">
+              {canManageTickets && selectedTickets.length > 0 && (
+                <button className="btn btn-small btn-danger" onClick={onDeleteSelected} disabled={deleting}>
+                  {deleting ? 'Eliminando...' : `Eliminar seleccionados (${selectedTickets.length})`}
+                </button>
+              )}
+              <button className="btn btn-ghost" onClick={load} disabled={loading}>Actualizar</button>
+            </div>
           </div>
 
           {loading ? (
@@ -655,6 +746,11 @@ export default function TicketsPage() {
               <table className="table">
                 <thead>
                   <tr>
+                    {canManageTickets && (
+                      <th style={{ width: 36 }}>
+                        <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Seleccionar todos los tickets" disabled={tickets.length === 0} />
+                      </th>
+                    )}
                     <th>Ticket / Factura</th>
                     <th>Cliente</th>
                     <th>Cédula</th>
@@ -667,7 +763,12 @@ export default function TicketsPage() {
                 </thead>
                 <tbody>
                   {tickets.map((t) => (
-                    <tr key={t.id}>
+                    <tr key={t.id} className={selectedIds.has(t.id) ? 'row-selected' : ''}>
+                      {canManageTickets && (
+                        <td>
+                          <input type="checkbox" checked={selectedIds.has(t.id)} onChange={() => toggleSelect(t.id)} aria-label={`Seleccionar ticket ${t.ticketNumber}`} />
+                        </td>
+                      )}
                       <td><strong>{t.ticketNumber}</strong></td>
                       <td>{t.customerName}</td>
                       <td className="muted">{t.cedula || '-'}</td>
