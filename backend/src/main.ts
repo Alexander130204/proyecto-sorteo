@@ -19,7 +19,7 @@ async function bootstrap() {
   );
 
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-  await app.listen(port, '127.0.0.1');
+  await app.listen(port, '0.0.0.0');
   // eslint-disable-next-line no-console
   console.log(`API corriendo en http://localhost:${port}/api`);
 }

@@ -57,13 +57,17 @@ export class UsersService implements OnModuleInit {
       throw new BadRequestException('La ubicación es obligatoria para usuarios con rol gerente');
     }
 
-    const exists = await this.usersRepo.findOne({ where: { email: dto.email } });
+    const email = dto.email.trim().toLowerCase();
+    const exists = await this.usersRepo
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = :email', { email })
+      .getOne();
     if (exists) throw new ConflictException('El email ya está registrado');
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const user = this.usersRepo.create({
       name: dto.name,
-      email: dto.email,
+      email,
       passwordHash,
       role: roleToAssign,
       location: dto.location?.trim() || null,
@@ -88,7 +92,7 @@ export class UsersService implements OnModuleInit {
     return this.usersRepo
       .createQueryBuilder('user')
       .addSelect('user.passwordHash')
-      .where('user.email = :email', { email })
+      .where('LOWER(user.email) = :email', { email: email.trim().toLowerCase() })
       .getOne();
   }
 
@@ -98,9 +102,17 @@ export class UsersService implements OnModuleInit {
     }
     const user = await this.findOne(id);
 
-    if (dto.email && dto.email !== user.email) {
-      const exists = await this.usersRepo.findOne({ where: { email: dto.email } });
-      if (exists) throw new ConflictException('El email ya está registrado');
+    if (dto.email) {
+      const email = dto.email.trim().toLowerCase();
+      if (email !== user.email.trim().toLowerCase()) {
+        const exists = await this.usersRepo
+          .createQueryBuilder('existing')
+          .where('LOWER(existing.email) = :email', { email })
+          .andWhere('existing.id != :id', { id })
+          .getOne();
+        if (exists) throw new ConflictException('El email ya está registrado');
+      }
+      dto.email = email;
     }
 
     if (dto.password) {
